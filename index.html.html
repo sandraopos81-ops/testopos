@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi App de Oposiciones</title>
+    <style>
+        :root {
+            --primary: #4a6fa5;
+            --success: #2ec4b6;
+            --error: #e71d36;
+            --background: #f8f9fa;
+            --text: #2b2d42;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--background);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h1 { text-align: center; color: var(--primary); font-size: 24px; }
+        .file-input-container {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 2px dashed var(--primary);
+            border-radius: 8px;
+            text-align: center;
+        }
+        .question-box { margin-top: 20px; display: none; }
+        .question-text { font-size: 18px; font-weight: bold; margin-bottom: 15px; }
+        .option-btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: #edf2f4;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            font-size: 16px;
+            text-align: left;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .option-btn:hover { background: #e2e8f0; }
+        .correct { background: var(--success) !important; color: white; }
+        .incorrect { background: var(--error) !important; color: white; }
+        .score { margin-top: 15px; font-weight: bold; text-align: center; }
+        .nav-btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            margin-top: 15px;
+            cursor: pointer;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝 Mi Entrenador de Test</h1>
+    
+    <div class="file-input-container" id="upload-section">
+        <p>Sube tu plantilla CSV de preguntas para empezar:</p>
+        <input type="file" id="csv-file" accept=".csv">
+    </div>
+
+    <div class="question-box" id="quiz-section">
+        <div class="question-text" id="question-text">Aquí irá la pregunta</div>
+        <div id="options-container"></div>
+        <button class="nav-btn" id="next-btn" onclick="nextQuestion()">Siguiente Pregunta</button>
+        <div class="score" id="score-text">Aciertos: 0 | Preguntas: 0</div>
+    </div>
+</div>
+
+<script>
+    let questions = [];
+    let currentQuestionIndex = 0;
+    let score = 0;
+    let answeredQuestions = 0;
+
+    // Escuchar la subida del archivo CSV
+    document.getElementById('csv-file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const text = e.target.result;
+            processData(text);
+        };
+        reader.readAsText(file, 'UTF-8'); // Asegura compatibilidad con tildes y Ñ
+    });
+
+    // Procesar el texto del CSV
+    function processData(csvText) {
+        const lines = csvText.split('\n');
+        questions = [];
+        
+        // Empezamos en 1 para saltarnos la cabecera del Excel si la hay
+        for (let i = 1; i < lines.length; i++) {
+            if (lines[i].trim() === '') continue;
+            
+            // Dividir por comas o punto y coma (común en Excels en español)
+            const columns = lines[i].split(/;|,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+            
+            if (columns.length >= 6) {
+                questions.push({
+                    question: columns[0].replace(/"/g, ''),
+                    options: [
+                        columns[1].replace(/"/g, ''),
+                        columns[2].replace(/"/g, ''),
+                        columns[3].replace(/"/g, ''),
+                        columns[4].replace(/"/g, '')
+                    ],
+                    correct: columns[5].trim().toUpperCase().replace(/"/g, '')
+                });
+            }
+        }
+
+        if (questions.length > 0) {
+            // Barajar preguntas para que salgan aleatorias
+            questions.sort(() => Math.random() - 0.5);
+            document.getElementById('upload-section').style.display = 'none';
+            document.getElementById('quiz-section').style.display = 'block';
+            showQuestion();
+        } else {
+            alert('No se pudieron cargar preguntas. Revisa el formato del archivo.');
+        }
+    }
+
+    // Mostrar la pregunta actual
+    function showQuestion() {
+        const q = questions[currentQuestionIndex];
+        document.getElementById('question-text').innerText = `${currentQuestionIndex + 1}. ${q.question}`;
+        
+        const container = document.getElementById('options-container');
+        container.innerHTML = '';
+        document.getElementById('next-btn').style.display = 'none';
+
+        const optionLetters = ['A', 'B', 'C', 'D'];
+        
+        q.options.forEach((option, index) => {
+            if(option.trim() !== "") {
+                const button = document.createElement('button');
+                button.className = 'option-btn';
+                button.innerText = `${optionLetters[index]}) ${option}`;
+                button.onclick = () => checkAnswer(button, optionLetters[index], q.correct);
+                container.appendChild(button);
+            }
+        });
+    }
+
+    // Comprobar si la respuesta elegida es correcta
+    function checkAnswer(selectedButton, letter, correctLetter) {
+        const buttons = document.querySelectorAll('.option-btn');
+        buttons.forEach(btn => btn.disabled = true); // Deshabilitar resto de opciones
+
+        answeredQuestions++;
+
+        if (letter === correctLetter) {
+            selectedButton.classList.add('correct');
+            score++;
+        } else {
+            selectedButton.classList.add('incorrect');
+            // Mostrar cuál era la correcta
+            buttons.forEach(btn => {
+                if (btn.innerText.startsWith(correctLetter + ')')) {
+                    btn.classList.add('correct');
+                }
+            });
+        }
+
+        document.getElementById('score-text').innerText = `Aciertos: ${score} | Preguntas: ${answeredQuestions}`;
+        document.getElementById('next-btn').style.display = 'block';
+    }
+
+    // Pasar a la siguiente pregunta
+    function nextQuestion() {
+        currentQuestionIndex++;
+        if (currentQuestionIndex < questions.length) {
+            showQuestion();
+        } else {
+            alert(`¡Has terminado el test! Tu puntuación final es: ${score}/${answeredQuestions}`);
+            // Reiniciar app
+            location.reload();
+        }
+    }
+</script>
+
+</body>
+</html>
